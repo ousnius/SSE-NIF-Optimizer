@@ -181,6 +181,10 @@ bool AnimInfo::LoadFromNif(NifFile* nif, NiShape* shape, bool newRefNif) {
 	if (!shape)
 		return false;
 
+	// Starfield shapes bind their bones by name only, there are no bone nodes to load or write back
+	if (shape->HasType<BSGeometry>())
+		return false;
+
 	std::string shapeName = shape->name.get();
 	if (!nif->GetShapeBoneList(shape, boneNames))
 		return false;
@@ -188,7 +192,7 @@ bool AnimInfo::LoadFromNif(NifFile* nif, NiShape* shape, bool newRefNif) {
 	for (auto& bn : boneNames) {
 		if (!AnimSkeleton::getInstance().RefBone(bn)) {
 			AnimBone* cstm = AnimSkeleton::getInstance().LoadCustomBoneFromNif(nif, bn);
-			if (!cstm->isStandardBone)
+			if (cstm && !cstm->isStandardBone)
 				nonRefBones += bn + "\n";
 			AnimSkeleton::getInstance().RefBone(bn);
 		}

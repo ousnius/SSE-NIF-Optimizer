@@ -148,7 +148,17 @@ void OptimizerApp::Optimize(const OptimizerOptions& options) {
 		loadOptions.isTerrain = (fileExt == "btr" || fileExt == "bto");
 
 		NifFile nif;
-		if (nif.Load(fsOpen, loadOptions) == 0) {
+		bool loaded = false;
+
+		try {
+			loaded = nif.Load(fsOpen, loadOptions) == 0;
+		}
+		catch (const std::exception& e) {
+			// Thrown for corrupted files, don't let it stop the remaining files from being processed
+			Log(logFile, wxString::Format("[ERROR] %s", e.what()));
+		}
+
+		if (loaded) {
 			OptOptions optOptions;
 			optOptions.headParts = options.headParts;
 			optOptions.calcBounds = options.calculateBounds;
