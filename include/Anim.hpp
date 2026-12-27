@@ -9,6 +9,8 @@ See the included LICENSE file
 
 #include <map>
 
+class AnimSkeleton;
+
 struct VertexBoneWeights {
 	std::vector<uint8_t> boneIds;
 	std::vector<float> weights;
@@ -47,7 +49,11 @@ public:
 
 	int refCount = 0; // reference count of this bone
 
-	AnimBone& LoadFromNif(nifly::NifFile* skeletonNif, int srcBlock, AnimBone* parent = nullptr);
+	// Loads the bone and its children from a skeleton NIF into the skeleton
+	AnimBone& LoadFromNif(AnimSkeleton& skeleton,
+						  nifly::NifFile* skeletonNif,
+						  int srcBlock,
+						  AnimBone* parent = nullptr);
 	// AddToNif adds this bone to the given nif, as well as its parent
 	// if missing, recursively.  The new bone's NiNode is returned.
 	nifly::NiNode* AddToNif(nifly::NifFile* nif) const;
@@ -85,7 +91,8 @@ public:
 	std::unordered_map<std::string, int> boneNames;
 	nifly::MatTransform xformGlobalToSkin;
 
-	void LoadFromNif(nifly::NifFile* loadFromFile, nifly::NiShape* shape);
+	// The skeleton gives the global transform of the skin when the shape has none
+	void LoadFromNif(nifly::NifFile* loadFromFile, nifly::NiShape* shape, AnimSkeleton& skeleton);
 
 	void RemoveBone(const std::string& boneName) {
 		auto bone = boneNames.find(boneName);
@@ -130,8 +137,15 @@ public:
 class AnimInfo {
 private:
 	nifly::NifFile* refNif = nullptr;
+	AnimSkeleton* skeleton = nullptr;
 
 public:
+	// The shapes are bound to the bones of the skeleton, which has to outlive the AnimInfo
+	explicit AnimInfo(AnimSkeleton& inSkeleton)
+		: skeleton(&inSkeleton) {}
+
+	AnimSkeleton& GetSkeleton() const { return *skeleton; }
+
 	std::map<std::string, std::vector<std::string>> shapeBones;
 	std::unordered_map<std::string, AnimSkin> shapeSkinning; // Shape to skin association.
 
@@ -190,13 +204,11 @@ class AnimSkeleton {
 	int unknownCount = 0;
 	bool allowCustomTransforms = true;
 
-	AnimSkeleton() {}
-
 public:
-	static AnimSkeleton& getInstance() {
-		static AnimSkeleton instance;
-		return instance;
-	}
+	AnimSkeleton() = default;
+	// Bones point at their parents and children in the skeleton
+	AnimSkeleton(const AnimSkeleton&) = delete;
+	AnimSkeleton& operator=(const AnimSkeleton&) = delete;
 
 	nifly::NifFile refSkeletonNif;
 

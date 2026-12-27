@@ -231,10 +231,10 @@ void OptimizerApp::Optimize(const OptimizerOptions& options) {
 			}
 
 			if (options.cleanSkinning) {
-				AnimSkeleton::getInstance().Clear();
-				AnimSkeleton::getInstance().DisableCustomTransforms();
+				AnimSkeleton skeleton;
+				skeleton.DisableCustomTransforms();
 
-				AnimInfo anim;
+				AnimInfo anim(skeleton);
 				anim.LoadFromNif(&nif);
 
 				if (!anim.shapeBones.empty()) {

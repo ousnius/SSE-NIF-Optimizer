@@ -18,7 +18,7 @@ bool AnimInfo::AddShapeBone(const std::string& shape, const std::string& boneNam
 
 	shapeSkinning[shape].boneNames[boneName] = static_cast<int>(shapeBones[shape].size());
 	shapeBones[shape].push_back(boneName);
-	AnimSkeleton::getInstance().RefBone(boneName);
+	GetSkeleton().RefBone(boneName);
 	RecalcXFormSkinToBone(shape, boneName);
 	return true;
 }
@@ -31,10 +31,10 @@ bool AnimInfo::RemoveShapeBone(const std::string& shape, const std::string& bone
 	bones.erase(std::remove(bones.begin(), bones.end(), boneName), bones.end());
 	shapeSkinning[shape].RemoveBone(boneName);
 
-	AnimSkeleton::getInstance().ReleaseBone(boneName);
+	GetSkeleton().ReleaseBone(boneName);
 
 	if (refNif && refNif->IsValid()) {
-		if (AnimSkeleton::getInstance().GetBoneRefCount(boneName) <= 0) {
+		if (GetSkeleton().GetBoneRefCount(boneName) <= 0) {
 			if (refNif->CanDeleteNode(boneName))
 				refNif->DeleteNode(boneName);
 		}
@@ -47,9 +47,9 @@ void AnimInfo::Clear() {
 	if (refNif && refNif->IsValid()) {
 		for (auto& shapeBoneList : shapeBones) {
 			for (auto& boneName : shapeBoneList.second) {
-				AnimSkeleton::getInstance().ReleaseBone(boneName);
+				GetSkeleton().ReleaseBone(boneName);
 
-				if (AnimSkeleton::getInstance().GetBoneRefCount(boneName) <= 0) {
+				if (GetSkeleton().GetBoneRefCount(boneName) <= 0) {
 					if (refNif->CanDeleteNode(boneName))
 						refNif->DeleteNode(boneName);
 				}
@@ -65,7 +65,7 @@ void AnimInfo::Clear() {
 	else {
 		for (auto& shapeBoneList : shapeBones)
 			for (auto& boneName : shapeBoneList.second)
-				AnimSkeleton::getInstance().ReleaseBone(boneName);
+				GetSkeleton().ReleaseBone(boneName);
 
 		shapeSkinning.clear();
 		shapeBones.clear();
@@ -77,10 +77,10 @@ void AnimInfo::ClearShape(const std::string& shape) {
 		return;
 
 	for (auto& boneName : shapeBones[shape]) {
-		AnimSkeleton::getInstance().ReleaseBone(boneName);
+		GetSkeleton().ReleaseBone(boneName);
 
 		if (refNif && refNif->IsValid()) {
-			if (AnimSkeleton::getInstance().GetBoneRefCount(boneName) <= 0) {
+			if (GetSkeleton().GetBoneRefCount(boneName) <= 0) {
 				if (refNif->CanDeleteNode(boneName))
 					refNif->DeleteNode(boneName);
 			}
@@ -132,7 +132,7 @@ void AnimWeight::LoadFromNif(NifFile* loadFromFile, NiShape* shape, const int& i
 	loadFromFile->GetShapeBoneBounds(shape, index, bounds);
 }
 
-void AnimSkin::LoadFromNif(NifFile* loadFromFile, NiShape* shape) {
+void AnimSkin::LoadFromNif(NifFile* loadFromFile, NiShape* shape, AnimSkeleton& skeleton) {
 	bool gotGTS = loadFromFile->GetShapeTransformGlobalToSkin(shape, xformGlobalToSkin);
 	std::vector<int> idList;
 	loadFromFile->GetShapeBoneIDList(shape, idList);
@@ -151,7 +151,7 @@ void AnimSkin::LoadFromNif(NifFile* loadFromFile, NiShape* shape) {
 			// Compose: skin -> bone -> global
 			// and inverting.
 			MatTransform xformBoneToGlobal;
-			if (AnimSkeleton::getInstance().GetBoneTransformToGlobal(node->name.get(), xformBoneToGlobal)) {
+			if (skeleton.GetBoneTransformToGlobal(node->name.get(), xformBoneToGlobal)) {
 				xformGlobalToSkin = xformBoneToGlobal.ComposeTransforms(boneWeights[newID].xformSkinToBone)
 										.InverseTransform();
 				gotGTS = true;
@@ -190,17 +190,17 @@ bool AnimInfo::LoadFromNif(NifFile* nif, NiShape* shape, bool newRefNif) {
 		return false;
 
 	for (auto& bn : boneNames) {
-		if (!AnimSkeleton::getInstance().RefBone(bn)) {
-			AnimBone* cstm = AnimSkeleton::getInstance().LoadCustomBoneFromNif(nif, bn);
+		if (!GetSkeleton().RefBone(bn)) {
+			AnimBone* cstm = GetSkeleton().LoadCustomBoneFromNif(nif, bn);
 			if (cstm && !cstm->isStandardBone)
 				nonRefBones += bn + "\n";
-			AnimSkeleton::getInstance().RefBone(bn);
+			GetSkeleton().RefBone(bn);
 		}
 
 		shapeBones[shapeName].push_back(bn);
 	}
 
-	shapeSkinning[shapeName].LoadFromNif(nif, shape);
+	shapeSkinning[shapeName].LoadFromNif(nif, shape, GetSkeleton());
 	return true;
 }
 
@@ -267,7 +267,7 @@ void AnimInfo::RecalcXFormSkinToBone(const std::string& shape, const std::string
 	// then inverting
 	MatTransform xformGlobalToSkin = shapeSkinning[shape].xformGlobalToSkin;
 	MatTransform xformBoneToGlobal;
-	AnimSkeleton::getInstance().GetBoneTransformToGlobal(boneName, xformBoneToGlobal);
+	GetSkeleton().GetBoneTransformToGlobal(boneName, xformBoneToGlobal);
 	MatTransform xformBoneToSkin = xformGlobalToSkin.ComposeTransforms(xformBoneToGlobal);
 	SetXFormSkinToBone(shape, boneName, xformBoneToSkin.InverseTransform());
 }
@@ -280,7 +280,7 @@ void AnimInfo::RecursiveRecalcXFormSkinToBone(const std::string& shape, AnimBone
 
 void AnimInfo::ChangeGlobalToSkinTransform(const std::string& shape, const MatTransform& newTrans) {
 	shapeSkinning[shape].xformGlobalToSkin = newTrans;
-	RecursiveRecalcXFormSkinToBone(shape, AnimSkeleton::getInstance().GetRootBonePtr());
+	RecursiveRecalcXFormSkinToBone(shape, GetSkeleton().GetRootBonePtr());
 }
 
 bool AnimInfo::CalcShapeSkinBounds(const std::string& shapeName, const int& boneIndex) {
@@ -353,7 +353,7 @@ void AnimInfo::WriteToNif(NifFile* nif, const std::string& shapeException) {
 	std::unordered_set<const AnimBone*> neededBones;
 	for (auto& bones : shapeBones) {
 		for (auto& bone : bones.second) {
-			const AnimBone* bptr = AnimSkeleton::getInstance().GetBonePtr(bone);
+			const AnimBone* bptr = GetSkeleton().GetBonePtr(bone);
 			if (!bptr)
 				continue;
 
@@ -405,7 +405,7 @@ void AnimInfo::WriteToNif(NifFile* nif, const std::string& shapeException) {
 	// Set the node-to-parent transform for every standard-bone node,
 	// even ones we don't use.
 	for (NiNode* node : nif->GetNodes()) {
-		const AnimBone* bptr = AnimSkeleton::getInstance().GetBonePtr(node->name.get());
+		const AnimBone* bptr = GetSkeleton().GetBonePtr(node->name.get());
 		if (!bptr)
 			continue; // Don't touch bones we don't know about
 		if (!bptr->isStandardBone)
@@ -420,7 +420,7 @@ void AnimInfo::WriteToNif(NifFile* nif, const std::string& shapeException) {
 		else {
 			// The parent node does not match our skeletal structure, so we
 			// must calculate the transform.
-			const AnimBone* nparent = AnimSkeleton::getInstance().GetBonePtr(pNode->name.get());
+			const AnimBone* nparent = GetSkeleton().GetBonePtr(pNode->name.get());
 			if (nparent) {
 				MatTransform p2g = nparent->xformToGlobal;
 				// Now compose: bone cs -> global cs -> parent node's bone cs
@@ -461,7 +461,7 @@ void AnimInfo::WriteToNif(NifFile* nif, const std::string& shapeException) {
 
 		std::unordered_map<uint16_t, VertexBoneWeights> vertWeights;
 		for (auto& boneName : shapeBoneList.second) {
-			AnimBone* bptr = AnimSkeleton::getInstance().GetBonePtr(boneName);
+			AnimBone* bptr = GetSkeleton().GetBonePtr(boneName);
 
 			int bid = GetShapeBoneIndex(shapeBoneList.first, boneName);
 			AnimWeight& bw = shapeSkinning[shapeBoneList.first].boneWeights[bid];
@@ -504,7 +504,10 @@ void AnimInfo::RenameShape(const std::string& shapeName, const std::string& newS
 	}
 }
 
-AnimBone& AnimBone::LoadFromNif(NifFile* skeletonNif, int srcBlock, AnimBone* inParent) {
+AnimBone& AnimBone::LoadFromNif(AnimSkeleton& skeleton,
+								NifFile* skeletonNif,
+								int srcBlock,
+								AnimBone* inParent) {
 	parent = inParent;
 	isStandardBone = false;
 	auto node = skeletonNif->GetHeader().GetBlock<NiNode>(srcBlock);
@@ -521,11 +524,9 @@ AnimBone& AnimBone::LoadFromNif(NifFile* skeletonNif, int srcBlock, AnimBone* in
 		std::string name = skeletonNif->GetNodeName(child.index);
 		if (!name.empty()) {
 			if (name == "_unnamed_")
-				name = AnimSkeleton::getInstance().GenerateBoneName();
+				name = skeleton.GenerateBoneName();
 
-			AnimBone& bone = AnimSkeleton::getInstance().AddStandardBone(name).LoadFromNif(skeletonNif,
-																						   child.index,
-																						   this);
+			AnimBone& bone = skeleton.AddStandardBone(name).LoadFromNif(skeleton, skeletonNif, child.index, this);
 			children.push_back(&bone);
 		}
 	}
@@ -564,7 +565,7 @@ int AnimSkeleton::LoadFromNif(const std::string& fileName) {
 	allBones.clear();
 	customBones.clear();
 
-	AddStandardBone(rootBone).LoadFromNif(&refSkeletonNif, nodeID, nullptr);
+	AddStandardBone(rootBone).LoadFromNif(*this, &refSkeletonNif, nodeID, nullptr);
 	return 0;
 }
 
@@ -595,7 +596,7 @@ AnimBone* AnimSkeleton::LoadCustomBoneFromNif(NifFile* nif, const std::string& b
 		if (!parentBone)
 			parentBone = LoadCustomBoneFromNif(nif, parentNode->name.get());
 	}
-	AnimBone& cstm = AnimSkeleton::getInstance().AddCustomBone(boneName);
+	AnimBone& cstm = AddCustomBone(boneName);
 	cstm.SetTransformBoneToParent(node->GetTransformToParent());
 	cstm.SetParentBone(parentBone);
 	return &cstm;
