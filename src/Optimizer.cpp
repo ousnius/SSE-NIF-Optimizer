@@ -241,6 +241,14 @@ void OptimizerApp::Optimize(const OptimizerOptions& options) {
 					Log(logFile, "[INFO] Skinned mesh: Cleaning up skin data and calculating bounds.");
 				}
 
+				if (!anim.skippedShapes.empty()) {
+					wxString shapeList = "[INFO] Skipped cleaning up skin data of shapes without a name or with repeated bones:\r\n";
+					for (auto& s : anim.skippedShapes)
+						shapeList.Append(wxString::Format("- %s\r\n", s.empty() ? std::string("(unnamed)") : s));
+
+					Log(logFile, shapeList);
+				}
+
 				anim.WriteToNif(&nif);
 			}
 

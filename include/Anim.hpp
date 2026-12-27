@@ -147,6 +147,8 @@ public:
 	AnimSkeleton& GetSkeleton() const { return *skeleton; }
 
 	std::map<std::string, std::vector<std::string>> shapeBones;
+	// Skinned shapes that LoadFromNif left out because their skinning can't be handled by name.
+	std::vector<std::string> skippedShapes;
 	std::unordered_map<std::string, AnimSkin> shapeSkinning; // Shape to skin association.
 
 	nifly::NifFile* GetRefNif() { return refNif; };

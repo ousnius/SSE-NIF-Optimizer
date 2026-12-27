@@ -44,6 +44,8 @@ bool AnimInfo::RemoveShapeBone(const std::string& shape, const std::string& bone
 }
 
 void AnimInfo::Clear() {
+	skippedShapes.clear();
+
 	if (refNif && refNif->IsValid()) {
 		for (auto& shapeBoneList : shapeBones) {
 			for (auto& boneName : shapeBoneList.second) {
@@ -188,6 +190,15 @@ bool AnimInfo::LoadFromNif(NifFile* nif, NiShape* shape, bool newRefNif) {
 	std::string shapeName = shape->name.get();
 	if (!nif->GetShapeBoneList(shape, boneNames))
 		return false;
+
+	// Shapes and bones are looked up by name. Leave the skinning of unnamed shapes and of shapes that
+	// list the same bone more than once (skinned trees) as it is, it can't be written back correctly.
+	std::unordered_set<std::string> uniqueBones(boneNames.begin(), boneNames.end());
+	if (shapeName.empty() || uniqueBones.size() != boneNames.size()) {
+		if (!boneNames.empty())
+			skippedShapes.push_back(shapeName);
+		return false;
+	}
 
 	for (auto& bn : boneNames) {
 		if (!GetSkeleton().RefBone(bn)) {
